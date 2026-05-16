@@ -1,0 +1,18 @@
+serial:
+  port: "/dev/ttyUSB_sma"
+  baud_rate: 1200
+
+dictionary:
+  path: "./dicts"
+
+mqtt:
+  host: "localhost"
+  port: 1883
+  client_id: "smadata2ha"
+  topic_prefix: "smadata2ha"
+
+telemetry:
+  channels:
+    - "E-Total"
+    - "Pac"
+    - "Inv.TmpVal"
