@@ -103,6 +103,10 @@ impl HomeAssistant {
     /// This method publishes a configuration JSON to the `homeassistant/sensor/` topic hierarchy,
     /// allowing Home Assistant to automatically discover and configure the entities.
     ///
+    /// This includes setting appropriate `device_class` and `state_class` attributes on the
+    /// discovery payload to ensure Home Assistant correctly interprets energy, power,
+    /// and temperature metrics.
+    ///
     /// # Arguments
     /// * `sensors` - A list of telemetry results to be registered as individual sensors.
     pub fn register_sensors(&mut self, sensors: &[TelemetryResult]) -> Result<()> {
@@ -115,7 +119,9 @@ impl HomeAssistant {
             let discovery_id = format!("{}_{}", self.device_id, sensor_id);
             let discovery_topic = format!("homeassistant/sensor/{}/config", discovery_id);
 
-            let payload = json!({
+            let (device_class, state_class) = self.determine_classes(sensor);
+
+            let mut payload = json!({
                 "name": format!("{}", sensor.name),
                 "object_id": discovery_id,
                 "state_topic": format!("{}/state", self.topic_prefix),
@@ -129,6 +135,15 @@ impl HomeAssistant {
                     "model": self.model
                 }
             });
+
+            if let Some(obj) = payload.as_object_mut() {
+                if let Some(dc) = device_class {
+                    obj.insert("device_class".to_string(), json!(dc));
+                }
+                if let Some(sc) = state_class {
+                    obj.insert("state_class".to_string(), json!(sc));
+                }
+            }
 
             self.client
                 .publish(discovery_topic, QoS::AtLeastOnce, true, payload.to_string())?;
@@ -162,5 +177,47 @@ impl HomeAssistant {
     /// Replaces spaces, dots, and dashes with underscores and converts to lowercase.
     fn slugify(&self, name: &str) -> String {
         name.replace([' ', '.', '-'], "_").to_lowercase()
+    }
+
+    /// Automatically determines the appropriate Home Assistant `device_class` and `state_class`
+    /// for a given sensor based on its name and measurement unit.
+    ///
+    /// # Arguments
+    /// * `sensor` - The telemetry sensor details.
+    fn determine_classes(
+        &self,
+        sensor: &TelemetryResult,
+    ) -> (Option<&'static str>, Option<&'static str>) {
+        let name_lower = sensor.name.to_lowercase();
+        let unit_trimmed = sensor.unit.trim();
+
+        // Match based on unit or specific sensor names
+        match unit_trimmed {
+            "W" | "kW" => (Some("power"), Some("measurement")),
+            "Wh" | "kWh" | "MWh" => (Some("energy"), Some("total_increasing")),
+            "V" => (Some("voltage"), Some("measurement")),
+            "A" => (Some("current"), Some("measurement")),
+            "°C" | "°F" | "K" => (Some("temperature"), Some("measurement")),
+            "Hz" => (Some("frequency"), Some("measurement")),
+            "h" => {
+                if name_lower.contains("total") || name_lower.contains("on") {
+                    (Some("duration"), Some("total_increasing"))
+                } else {
+                    (Some("duration"), Some("measurement"))
+                }
+            }
+            _ => {
+                // Try fallback matching on name if unit is not standard
+                if name_lower.contains("temp") {
+                    (Some("temperature"), Some("measurement"))
+                } else if name_lower.contains("energy") || name_lower == "e-total" {
+                    (Some("energy"), Some("total_increasing"))
+                } else if name_lower.contains("power") || name_lower == "pac" {
+                    (Some("power"), Some("measurement"))
+                } else {
+                    (None, None)
+                }
+            }
+        }
     }
 }
