@@ -75,6 +75,12 @@ MQTT Discovery is leveraged by this application, meaning the inverter will be
 automatically detected by Home Assistant as a new device with all configured
 sensors once the application is running and connected to the broker.
 
+Appropriate Home Assistant `device_class` and `state_class` attributes (such as
+`energy` and `total_increasing` for `E-Total`, `power` and `measurement` for
+`Pac`, and `temperature` and `measurement` for `Inv.TmpVal`) are automatically
+detected and configured. This ensures full integration with Home Assistant features,
+including the Energy dashboard.
+
 A clean device page is created in Home Assistant by the integration, where all
 configured telemetry data such as current power (Pac), total energy (E-Total),
 and inverter temperature are shown.
